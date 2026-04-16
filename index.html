@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>即時文字雲</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #0f172a;
+      color: #e2e8f0;
+      min-height: 100vh;
+    }
+
+    /* 頂部輸入區 */
+    .input-section {
+      background: #1e293b;
+      padding: 20px;
+      text-align: center;
+      border-bottom: 1px solid #334155;
+    }
+    .input-section h1 {
+      font-size: 1.5rem;
+      margin-bottom: 12px;
+      color: #f8fafc;
+    }
+    .input-row {
+      display: flex;
+      justify-content: center;
+      gap: 8px;
+      max-width: 500px;
+      margin: 0 auto;
+    }
+    .input-row input {
+      flex: 1;
+      padding: 10px 16px;
+      font-size: 1rem;
+      border: 2px solid #475569;
+      border-radius: 8px;
+      background: #0f172a;
+      color: #f8fafc;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+    .input-row input:focus { border-color: #60a5fa; }
+    .input-row button {
+      padding: 10px 24px;
+      font-size: 1rem;
+      border: none;
+      border-radius: 8px;
+      background: #3b82f6;
+      color: white;
+      cursor: pointer;
+      font-weight: 600;
+      transition: background 0.2s;
+    }
+    .input-row button:hover { background: #2563eb; }
+    .input-row button:disabled { background: #475569; cursor: not-allowed; }
+    .status {
+      margin-top: 8px;
+      font-size: 0.85rem;
+      color: #94a3b8;
+      min-height: 1.2em;
+    }
+
+    /* 文字雲區域 */
+    .cloud-section {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 40px 20px;
+      min-height: calc(100vh - 130px);
+    }
+    .word-cloud {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      align-items: center;
+      gap: 12px;
+      max-width: 900px;
+      width: 100%;
+    }
+    .word-cloud .word {
+      display: inline-block;
+      padding: 6px 14px;
+      border-radius: 6px;
+      cursor: default;
+      transition: transform 0.2s;
+      font-weight: 600;
+      line-height: 1.2;
+    }
+    .word-cloud .word:hover { transform: scale(1.15); }
+    .empty-hint {
+      color: #64748b;
+      font-size: 1.2rem;
+      text-align: center;
+    }
+
+    /* 統計 */
+    .stats {
+      position: fixed;
+      bottom: 12px;
+      right: 16px;
+      font-size: 0.8rem;
+      color: #64748b;
+    }
+  </style>
+</head>
+<body>
+  <div class="input-section">
+    <h1>即時文字雲</h1>
+    <div class="input-row">
+      <input type="text" id="wordInput" placeholder="輸入一個關鍵字..." maxlength="20" autocomplete="off">
+      <button id="submitBtn" onclick="submitWord()">送出</button>
+    </div>
+    <div class="status" id="status"></div>
+  </div>
+  <div class="cloud-section">
+    <div class="word-cloud" id="wordCloud">
+      <div class="empty-hint">等待關鍵字中...</div>
+    </div>
+  </div>
+  <div class="stats" id="stats"></div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js";
+    import { getFirestore, collection, addDoc, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
+
+    const app = initializeApp({
+      projectId: "my-data-base-c4896",
+      appId: "1:1052407676110:web:0008ff1ab0b3f9033fa49f",
+      storageBucket: "my-data-base-c4896.firebasestorage.app",
+      apiKey: "AIzaSyCuhmA16fxYSLdDD7PpsRNLOrV__UYIAOM",
+      authDomain: "my-data-base-c4896.firebaseapp.com",
+      messagingSenderId: "1052407676110"
+    });
+    const db = getFirestore(app);
+    const colRef = collection(db, "wordcloud_words");
+
+    // 色盤
+    const colors = [
+      "#f87171","#fb923c","#fbbf24","#a3e635","#34d399",
+      "#22d3ee","#60a5fa","#a78bfa","#f472b6","#e879f9"
+    ];
+
+    // 送出
+    async function submitWord() {
+      const input = document.getElementById("wordInput");
+      const word = input.value.trim();
+      if (!word) return;
+      const btn = document.getElementById("submitBtn");
+      btn.disabled = true;
+      try {
+        await addDoc(colRef, { word, created_at: serverTimestamp() });
+        input.value = "";
+        document.getElementById("status").textContent = "已送出！";
+        setTimeout(() => document.getElementById("status").textContent = "", 1500);
+      } catch (e) {
+        document.getElementById("status").textContent = "送出失敗：" + e.message;
+      }
+      btn.disabled = false;
+      input.focus();
+    }
+    window.submitWord = submitWord;
+
+    // Enter 送出
+    document.getElementById("wordInput").addEventListener("keydown", e => {
+      if (e.key === "Enter") submitWord();
+    });
+
+    // 即時監聽
+    onSnapshot(colRef, snapshot => {
+      const counts = {};
+      snapshot.forEach(doc => {
+        const w = doc.data().word;
+        if (w) counts[w] = (counts[w] || 0) + 1;
+      });
+
+      const cloudEl = document.getElementById("wordCloud");
+      const entries = Object.entries(counts).sort((a, b) => b[1] - a[1]);
+
+      if (entries.length === 0) {
+        cloudEl.innerHTML = '<div class="empty-hint">等待關鍵字中...</div>';
+        document.getElementById("stats").textContent = "";
+        return;
+      }
+
+      const maxCount = entries[0][1];
+      cloudEl.innerHTML = "";
+      entries.forEach(([word, count], i) => {
+        const ratio = count / maxCount;
+        const size = 0.9 + ratio * 2.5; // 0.9rem ~ 3.4rem
+        const span = document.createElement("span");
+        span.className = "word";
+        span.textContent = `${word} (${count})`;
+        span.style.fontSize = size + "rem";
+        span.style.color = colors[i % colors.length];
+        span.style.opacity = 0.6 + ratio * 0.4;
+        cloudEl.appendChild(span);
+      });
+
+      const total = Object.values(counts).reduce((a, b) => a + b, 0);
+      document.getElementById("stats").textContent = `${entries.length} 個關鍵字 / ${total} 筆提交`;
+    });
+  </script>
+</body>
+</html>
